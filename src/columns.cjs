@@ -1,9 +1,13 @@
 "use strict";
 
 const { Plugin, MarkdownRenderer, editorLivePreviewField, editorInfoField } = require("obsidian");
-const { StateField, RangeSetBuilder } = require("@codemirror/state");
+const { StateEffect, StateField } = require("@codemirror/state");
 const { Decoration, EditorView, WidgetType } = require("@codemirror/view");
 const { findGroups, groupSize, parseMarker, previewRuns } = require("./groups.cjs");
+const { enableFold } = require("./folding.cjs");
+
+const setFold = StateEffect.define();
+const widgetRows = new WeakMap();
 
 function markerInItem(item) {
   if (item.tagName !== "LI" || item.classList.contains("ncl-container")) return null;
@@ -42,6 +46,7 @@ function renderLists(root) {
         markers[j]?.remove();
         items[j].classList.add("ncl-cell");
         grid.appendChild(items[j]);
+        enableFold(items[j]);
       }
       i += size;
     }
@@ -65,14 +70,16 @@ class ColumnWidget extends WidgetType {
     frame.style.setProperty("--ncl-indent-level", String(this.depth / 4));
     const grid = frame.createDiv({ cls: "ncl-grid markdown-rendered" });
     grid.style.setProperty("--ncl-cols", String(this.cells.length));
+    const rows = [];
     for (const source of this.cells) {
       const cell = grid.createDiv({ cls: "ncl-cell" });
       cell.tabIndex = 0;
       cell.setAttribute("aria-label", "Column cell. Press Enter to edit Markdown.");
       const preview = cell.createDiv({ cls: "ncl-cell-preview" });
-      void MarkdownRenderer.render(this.plugin.app, source.text, preview, this.path, this.plugin);
+      const row = { source, cell, preview, path: this.path, job: 0, renderingText: null };
+      rows.push(row);
       const edit = () => {
-        view.dispatch({ selection: { anchor: source.editAt }, scrollIntoView: true });
+        view.dispatch({ selection: { anchor: row.source.editAt }, scrollIntoView: true });
         view.focus();
       };
       cell.addEventListener("click", event => {
@@ -85,37 +92,96 @@ class ColumnWidget extends WidgetType {
         }
       });
     }
+    widgetRows.set(frame, rows);
+    for (const row of rows) this.updateRow(view, row);
     return frame;
+  }
+
+  updateDOM(frame, view) {
+    const rows = widgetRows.get(frame);
+    if (!rows || rows.length !== this.cells.length || rows[0].path !== this.path) return false;
+    frame.style.setProperty("--ncl-indent-level", String(this.depth / 4));
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      row.source = this.cells[i];
+      this.updateRow(view, row);
+    }
+    return true;
+  }
+
+  updateRow(view, row) {
+    row.cell.classList.toggle("ncl-cell-active", row.source.editing);
+    // Keep the active preview steady while the native editor below it changes.
+    if (row.source.text === row.renderingText ||
+      (row.source.editing && row.renderingText !== null)) return;
+    row.renderingText = row.source.text;
+    const stage = row.preview.ownerDocument.createElement("div");
+    const job = ++row.job;
+    void MarkdownRenderer.render(this.plugin.app, row.renderingText, stage, this.path, this.plugin).then(() => {
+      if (row.job !== job) return;
+      const item = stage.querySelector("ul > li");
+      if (item) {
+        enableFold(item, view.state.field(foldField, false)?.has(row.source.from) ?? false, folded =>
+          view.dispatch({ effects: setFold.of({ pos: row.source.from, folded }) })
+        );
+      }
+      row.preview.replaceChildren(...stage.childNodes);
+    }).catch(error => console.error("Could not render a column cell", error));
   }
 
   ignoreEvent() { return true; }
 }
+
+const foldField = StateField.define({
+  create: () => new Set(),
+  update(folded, tr) {
+    let next = tr.docChanged
+      ? new Set(Array.from(folded, pos => tr.changes.mapPos(pos, 1))) : folded;
+    for (const effect of tr.effects) {
+      if (!effect.is(setFold)) continue;
+      if (next === folded) next = new Set(folded);
+      if (effect.value.folded) next.add(effect.value.pos);
+      else next.delete(effect.value.pos);
+    }
+    return next;
+  }
+});
 
 module.exports = class NestedColumnLists extends Plugin {
   onload() {
     this.registerMarkdownPostProcessor(renderLists);
     const plugin = this;
     function decorations(state, groups = []) {
-      const builder = new RangeSetBuilder();
-      if (editorLivePreviewField && !state.field(editorLivePreviewField, false)) return builder.finish();
+      const ranges = [];
+      if (editorLivePreviewField && !state.field(editorLivePreviewField, false)) return Decoration.none;
       const path = (editorInfoField && state.field(editorInfoField, false)?.file?.path) ??
         plugin.app.workspace.getActiveFile()?.path ?? "";
       for (const group of groups) {
-        for (const cells of previewRuns(group.cells, state.selection.ranges)) {
-          builder.add(cells[0].from, cells[cells.length - 1].to, Decoration.replace({
-            block: true,
-            widget: new ColumnWidget(plugin, group.depth, cells, path)
-          }));
+        const start = group.cells[0].from;
+        const selection = state.selection.ranges;
+        const cells = group.cells.map(cell => ({
+          ...cell,
+          editing: selection.some(range => range.from <= cell.to && range.to >= cell.from)
+        }));
+        ranges.push(Decoration.widget({
+          block: true, side: -1,
+          widget: new ColumnWidget(plugin, group.depth, cells, path)
+        }).range(start));
+        for (const run of previewRuns(group.cells, selection)) {
+          const end = run[run.length - 1].to;
+          if (end > run[0].from) {
+            ranges.push(Decoration.replace({ block: true }).range(run[0].from, end));
+          }
         }
       }
-      return builder.finish();
+      return Decoration.set(ranges, true);
     }
     function build(state, previousGroups) {
       const enabled = editorLivePreviewField && state.field(editorLivePreviewField, false);
       const groups = enabled ? previousGroups ?? findGroups(state.doc) : undefined;
       return { groups, decorations: decorations(state, groups) };
     }
-    this.registerEditorExtension(StateField.define({
+    this.registerEditorExtension([foldField, StateField.define({
       create: state => build(state),
       update(value, tr) {
         const modeChanged = editorLivePreviewField &&
@@ -124,6 +190,6 @@ module.exports = class NestedColumnLists extends Plugin {
         return tr.selection ? build(tr.state, value.groups) : value;
       },
       provide: field => EditorView.decorations.from(field, value => value.decorations)
-    }));
+    })]);
   }
 };

@@ -20,7 +20,9 @@ An experimental Obsidian plugin that displays sibling list items as a responsive
 
 **Experimental:** the grouping logic has automated tests, but the plugin has not yet been verified in a running Obsidian instance. Test on copies of notes before relying on it. Appearance and behavior may vary with Obsidian versions, themes, plugins, and mobile devices.
 
-In Live Preview, click a cell (or focus it and press **Enter**) to reveal its source lines in Obsidian’s native editor. Other cells stay rendered, above or below the active lines rather than side by side with the caret. Move the caret outside the group to restore the whole grid. Obsidian handles editing, undo, and saves as usual. Source mode remains plain Markdown. Reading view transforms the rendered list without changing the file.
+In Live Preview, click a cell (or focus it and press **Enter**) to open its source lines in Obsidian’s native editor below the grid. The columns stay in place while you type. Move the caret out of the cell’s source lines to refresh its preview. Obsidian handles editing, undo, and saves as usual. Source mode remains plain Markdown.
+
+In both Reading view and Live Preview, use the chevron next to a column heading to collapse or expand its nested bullets. Folding does not change the Markdown file.
 
 Current limitations:
 
