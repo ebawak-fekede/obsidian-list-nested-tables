@@ -1,4 +1,4 @@
-# List Nested Tables
+# Nested Column Lists
 
 An experimental Obsidian plugin that displays sibling list items as a responsive grid. The source stays an ordinary Markdown list: the markers are not task checkboxes.
 
