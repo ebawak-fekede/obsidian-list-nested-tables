@@ -67,3 +67,29 @@ Use Node.js 24 and the pnpm version pinned in `package.json`. Vite+ packages the
 - `src/folding.cjs` provides the shared collapse control.
 
 Obsidian supplies CodeMirror state and view at runtime. Local tests use one copy of each, pinned to the Obsidian development dependency’s declared versions.
+
+## Contributing
+
+### Commits
+
+Use `type(scope): imperative summary`; the scope is optional. Keep commits focused and use the body to explain why a change is needed if the subject isn't enough.
+
+| Type | Use for |
+| --- | --- |
+| `feat` | New behavior |
+| `fix` | Bug fixes |
+| `docs` | Documentation |
+| `refactor` | Code changes that preserve behavior |
+| `test` | Test-only changes |
+| `build`, `ci`, `chore` | Tooling, workflows, or maintenance |
+
+Examples: `fix(editor): preserve the cell on blur` and `docs: explain counted column groups`.
+
+### Pull requests
+
+Open a focused PR against `main`. Use the same title format as commits, and describe what changed, why, and how you tested it. Link a related issue if there is one.
+
+- Run `pnpm build`, `pnpm lint`, and `pnpm test`. Add a regression test where practical.
+- For visual or editing changes, test both Reading view and Live Preview. Note the Obsidian version, what you checked, and anything you couldn't verify.
+- Use invented examples and screenshots from a test vault. Never include actual vault content, filenames, or personal data.
+- Commit the lockfile when dependencies change. Don't commit `main.js` or `node_modules/`.
