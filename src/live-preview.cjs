@@ -1,57 +1,14 @@
 "use strict";
 
-const { Plugin, MarkdownRenderer, editorLivePreviewField, editorInfoField } = require("obsidian");
+const { MarkdownRenderer, Notice, editorLivePreviewField, editorInfoField } = require("obsidian");
 const { StateEffect, StateField } = require("@codemirror/state");
 const { Decoration, EditorView, WidgetType } = require("@codemirror/view");
-const { findGroups, groupSize, parseMarker, previewRuns } = require("./groups.cjs");
+const { findGroups } = require("./groups.cjs");
 const { enableFold } = require("./folding.cjs");
+const { openCellEditor } = require("./cell-editor.cjs");
 
 const setFold = StateEffect.define();
 const widgetRows = new WeakMap();
-
-function markerInItem(item) {
-  if (item.tagName !== "LI" || item.classList.contains("ncl-container")) return null;
-  const walker = item.ownerDocument.createTreeWalker(item, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      return node.nodeValue.trim() && node.parentElement?.closest("li") === item
-        ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-    }
-  });
-  const node = walker.nextNode();
-  if (!node) return null;
-  const text = node.nodeValue.trimStart();
-  const marker = parseMarker(text);
-  return marker && { ...marker, remove: () => { node.nodeValue = text.slice(marker.length); } };
-}
-
-function renderLists(root) {
-  for (const list of Array.from(root.querySelectorAll("ul:not(.ncl-group-list)")).reverse()) {
-    const items = Array.from(list.children);
-    const markers = items.map(markerInItem);
-    for (let i = 0; i < items.length;) {
-      const size = groupSize(markers, i);
-      const itemsInGroup = items.slice(i, i + size);
-      if (!size || itemsInGroup.some(item => item.tagName !== "LI" || item.classList.contains("ncl-container"))) {
-        i++;
-        continue;
-      }
-      const container = list.ownerDocument.createElement("li");
-      container.className = "ncl-container";
-      const frame = container.createDiv({ cls: "ncl-frame" });
-      const grid = frame.createEl("ul", { cls: "ncl-grid ncl-group-list" });
-      grid.classList.toggle("has-list-bullet", list.classList.contains("has-list-bullet"));
-      grid.style.setProperty("--ncl-cols", String(size));
-      items[i].before(container);
-      for (let j = i; j < i + size; j++) {
-        markers[j]?.remove();
-        items[j].classList.add("ncl-cell");
-        grid.appendChild(items[j]);
-        enableFold(items[j]);
-      }
-      i += size;
-    }
-  }
-}
 
 class ColumnWidget extends WidgetType {
   constructor(plugin, depth, cells, path) {
@@ -78,17 +35,17 @@ class ColumnWidget extends WidgetType {
       const preview = cell.createDiv({ cls: "ncl-cell-preview" });
       const row = { source, cell, preview, path: this.path, job: 0, renderingText: null };
       rows.push(row);
-      const edit = () => {
-        view.dispatch({ selection: { anchor: row.source.editAt }, scrollIntoView: true });
-        view.focus();
-      };
+      const edit = index => openCellEditor(view, row, index, message => new Notice(message));
       cell.addEventListener("click", event => {
-        if (!event.target.closest("a, button, input")) edit();
+        if (event.target.closest("a, button, input, .ncl-inline-editor")) return;
+        const item = event.target.closest("li");
+        const index = Array.from(preview.querySelectorAll("li:not(.ncl-container)")).indexOf(item);
+        edit(Math.max(index, 0));
       });
       cell.addEventListener("keydown", event => {
         if (event.target === cell && event.key === "Enter") {
           event.preventDefault();
-          edit();
+          edit(0);
         }
       });
     }
@@ -110,10 +67,7 @@ class ColumnWidget extends WidgetType {
   }
 
   updateRow(view, row) {
-    row.cell.classList.toggle("ncl-cell-active", row.source.editing);
-    // Keep the active preview steady while the native editor below it changes.
-    if (row.source.text === row.renderingText ||
-      (row.source.editing && row.renderingText !== null)) return;
+    if (row.editor || row.source.text === row.renderingText) return;
     row.renderingText = row.source.text;
     const stage = row.preview.ownerDocument.createElement("div");
     const job = ++row.job;
@@ -127,6 +81,17 @@ class ColumnWidget extends WidgetType {
       }
       row.preview.replaceChildren(...stage.childNodes);
     }).catch(error => console.error("Could not render a column cell", error));
+  }
+
+  destroy(frame) {
+    for (const row of widgetRows.get(frame) ?? []) {
+      if (row.editor && row.editor.state.doc.toString() !== row.renderingText) {
+        new Notice("The column closed before its draft could be saved.");
+      }
+      row.dispose?.();
+      row.job++;
+    }
+    widgetRows.delete(frame);
   }
 
   ignoreEvent() { return true; }
@@ -147,10 +112,7 @@ const foldField = StateField.define({
   }
 });
 
-module.exports = class NestedColumnLists extends Plugin {
-  onload() {
-    this.registerMarkdownPostProcessor(renderLists);
-    const plugin = this;
+function createLivePreviewExtension(plugin) {
     function decorations(state, groups = []) {
       const ranges = [];
       if (editorLivePreviewField && !state.field(editorLivePreviewField, false)) return Decoration.none;
@@ -158,21 +120,15 @@ module.exports = class NestedColumnLists extends Plugin {
         plugin.app.workspace.getActiveFile()?.path ?? "";
       for (const group of groups) {
         const start = group.cells[0].from;
-        const selection = state.selection.ranges;
-        const cells = group.cells.map(cell => ({
-          ...cell,
-          editing: selection.some(range => range.from <= cell.to && range.to >= cell.from)
-        }));
+        const end = group.cells[group.cells.length - 1].to;
+        // An outer editor selection (e.g. by keyboard) leaves the source
+        // available for structural changes, without showing a duplicate grid.
+        if (state.selection.ranges.some(range => range.from <= end && range.to >= start)) continue;
         ranges.push(Decoration.widget({
           block: true, side: -1,
-          widget: new ColumnWidget(plugin, group.depth, cells, path)
+          widget: new ColumnWidget(plugin, group.depth, group.cells, path)
         }).range(start));
-        for (const run of previewRuns(group.cells, selection)) {
-          const end = run[run.length - 1].to;
-          if (end > run[0].from) {
-            ranges.push(Decoration.replace({ block: true }).range(run[0].from, end));
-          }
-        }
+        ranges.push(Decoration.replace({ block: true }).range(start, end));
       }
       return Decoration.set(ranges, true);
     }
@@ -181,7 +137,7 @@ module.exports = class NestedColumnLists extends Plugin {
       const groups = enabled ? previousGroups ?? findGroups(state.doc) : undefined;
       return { groups, decorations: decorations(state, groups) };
     }
-    this.registerEditorExtension([foldField, StateField.define({
+    return [foldField, StateField.define({
       create: state => build(state),
       update(value, tr) {
         const modeChanged = editorLivePreviewField &&
@@ -190,6 +146,7 @@ module.exports = class NestedColumnLists extends Plugin {
         return tr.selection ? build(tr.state, value.groups) : value;
       },
       provide: field => EditorView.decorations.from(field, value => value.decorations)
-    })]);
-  }
-};
+    })];
+}
+
+module.exports = { createLivePreviewExtension };

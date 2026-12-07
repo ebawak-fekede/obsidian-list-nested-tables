@@ -74,15 +74,21 @@ function findGroups(doc) {
       if (!row.bullet || row.depth !== depth ||
         (j !== i && (marker.count === null ? row.marker?.count !== null : row.marker?.count != null))) break;
       const start = row.line;
-      const editAt = row.bullet[0].length + (row.marker?.length ?? 0);
-      const body = [row.bullet[2] + " " + start.text.slice(editAt)];
+      const titleAt = row.bullet[0].length + (row.marker?.length ?? 0);
+      const body = [row.bullet[2] + " " + start.text.slice(titleAt)];
+      const childStart = j + 1;
       j++;
       while (j < lines.length && lines[j].line.text.trim() && lines[j].depth > depth) {
         body.push(removeIndent(lines[j].line.text, depth));
         j++;
       }
       markers.push(row.marker);
-      cells.push({ from: start.from, to: lines[j - 1].line.to, editAt: start.from + editAt, text: body.join("\n") });
+      cells.push({
+        from: start.from, to: lines[j - 1].line.to,
+        prefix: start.text.slice(0, titleAt), indent: row.bullet[1],
+        text: body.join("\n"),
+        original: [start.text, ...lines.slice(childStart, j).map(entry => entry.line.text)].join("\n")
+      });
     }
     const count = groupSize(markers, 0);
     if (count) {
@@ -95,20 +101,27 @@ function findGroups(doc) {
   return groups;
 }
 
-// CodeMirror keeps the selected source lines editable. Replace contiguous
-// runs on either side, never a range that intersects the native selection.
-function previewRuns(cells, selections) {
-  const runs = [];
-  let current = null;
-  for (const cell of cells) {
-    if (selections.some(range => range.from <= cell.to && range.to >= cell.from)) {
-      current = null;
-    } else {
-      if (!current) runs.push(current = []);
-      current.push(cell);
-    }
-  }
-  return runs;
+// A cell draft may edit its own bullet and descendants, never a sibling.
+function applyCellDraft(source, draft) {
+  if (draft === source.text) return source.original;
+  const [heading, ...children] = draft.split("\n");
+  const title = /^[-+*](?: (.*)|$)/.exec(heading);
+  if (!title || (!title[1] && !children.length)) return null;
+  if (children.some(line => !line.trim() || columns(/^[ \t]*/.exec(line)[0]) < 2)) return null;
+  const [originalHeading, ...originalChildren] = source.original.split("\n");
+  const [oldHeading, ...oldChildren] = source.text.split("\n");
+  let leading = 0, trailing = 0;
+  while (leading < children.length && children[leading] === oldChildren[leading]) leading++;
+  while (trailing < Math.min(children.length, oldChildren.length) - leading &&
+    children[children.length - 1 - trailing] === oldChildren[oldChildren.length - 1 - trailing]) trailing++;
+  const nextHeading = heading === oldHeading ? originalHeading :
+    source.prefix + (/[ \t]$/.test(source.prefix) ? "" : " ") + (title[1] ?? "");
+  const nextChildren = children.map((line, i) => {
+    if (i < leading) return originalChildren[i];
+    if (i >= children.length - trailing) return originalChildren[oldChildren.length - children.length + i];
+    return source.indent + line;
+  });
+  return [nextHeading, ...nextChildren].join("\n");
 }
 
-module.exports = { findGroups, groupSize, parseMarker, previewRuns };
+module.exports = { applyCellDraft, findGroups, groupSize, parseMarker };

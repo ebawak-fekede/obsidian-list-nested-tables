@@ -2,41 +2,38 @@
 
 ## Project overview
 
-- Target: Obsidian Community Plugin (TypeScript → bundled JavaScript).
-- Entry point: `src/main.ts` compiled to `main.js` and loaded by Obsidian.
+- Target: Obsidian Community Plugin (CommonJS source → bundled JavaScript).
+- Entry point: `src/main.cjs` bundled to `main.js` and loaded by Obsidian.
 - Required release artifacts: `main.js`, `manifest.json`, and optional `styles.css`.
 
 ## Environment & tooling
 
-- Node.js: use current LTS (Node 18+ recommended).
-- **Package manager: npm** (required for this sample - `package.json` defines npm scripts and dependencies).
-- **Bundler: esbuild** (required for this sample - `esbuild.config.mjs` and build scripts depend on it). Alternative bundlers like Rollup or webpack are acceptable for other projects if they bundle all external dependencies into `main.js`.
+- Node.js: use the version specified in `.node-version`.
+- **Package manager: pnpm**, at the version specified in `package.json`.
+- **Bundler: Vite+ (`vp pack`)**, configured in `vite.config.mjs`. Keep `obsidian`, `@codemirror/state`, and `@codemirror/view` external so the plugin shares the host runtime.
 - Types: `obsidian` type definitions.
-
-**Note**: This sample project has specific technical dependencies on npm and esbuild. If you're creating a plugin from scratch, you can choose different tools, but you'll need to replace the build configuration accordingly.
 
 ### Install
 
 ```bash
-npm install
+pnpm install --frozen-lockfile
 ```
 
 ### Dev (watch)
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
 ### Production build
 
 ```bash
-npm run build
+pnpm build
 ```
 
 ## Linting
 
-- ESLint is preconfigured with `eslint-plugin-obsidianmd` for Obsidian-specific rules.
-- Run `npm run lint` to lint the project.
+- Run `pnpm lint` for Vite+ lint checks and `pnpm test` for the test suite.
 - A GitHub Action automatically lints every commit on all branches.
 
 ## File & folder conventions

@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { findGroups, groupSize, parseMarker, previewRuns } = require("../src/groups.cjs");
+const { applyCellDraft, findGroups, groupSize, parseMarker } = require("../src/groups.cjs");
 
 function documentFor(text) {
   let offset = 0;
@@ -47,12 +47,12 @@ const countedInput = [
 ].join("\n");
 const [counted] = findGroups(documentFor(countedInput));
 assert.deepEqual(counted.cells.map(cell => cell.text), ["- Herbs\n\t- ", "- Flowers\n\t- ", "- Vegetables\n\t- "]);
-const [left, middle, right] = counted.cells;
-assert.equal(countedInput.slice(left.editAt, left.to), "Herbs\n\t\t\t- ");
-assert.deepEqual(previewRuns(counted.cells, [{ from: middle.editAt, to: middle.editAt }]),
-  [[left], [right]]);
-assert.deepEqual(previewRuns(counted.cells, [{ from: middle.from, to: right.to }]), [[left]]);
-assert.deepEqual(previewRuns(counted.cells, [{ from: 0, to: 0 }]), [counted.cells]);
+const [left, middle] = counted.cells;
+assert.equal(countedInput.slice(left.from, left.to), left.original);
+assert.equal(applyCellDraft(left, "- Basil\n  - New leaf"), "\t\t- {3,col} Basil\n\t\t  - New leaf");
+assert.equal(applyCellDraft(middle, "- Roses\n\t- "), "\t\t- Roses\n\t\t\t- ");
+assert.equal(applyCellDraft(left, "- Basil\n- Another sibling"), null);
+assert.equal(applyCellDraft(left, left.text), left.original);
 assert.equal(findGroups(documentFor("- {3,col} A\n  - A child\n- B")).length, 0);
 assert.equal(findGroups(documentFor("- {2,col} A\n\n# Heading\n- B")).length, 0);
 assert.equal(findGroups(documentFor("- {2,col} A\n- {2,col} B\n- C")).length, 1);

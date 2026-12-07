@@ -20,7 +20,7 @@ An experimental Obsidian plugin that displays sibling list items as a responsive
 
 **Experimental:** the grouping logic has automated tests, but the plugin has not yet been verified in a running Obsidian instance. Test on copies of notes before relying on it. Appearance and behavior may vary with Obsidian versions, themes, plugins, and mobile devices.
 
-In Live Preview, click a cell (or focus it and press **Enter**) to open its source lines in Obsidian’s native editor below the grid. The columns stay in place while you type. Move the caret out of the cell’s source lines to refresh its preview. Obsidian handles editing, undo, and saves as usual. Source mode remains plain Markdown.
+In Live Preview, click a bullet (or focus a cell and press **Enter**) to edit Markdown inside that cell. Nothing opens below the grid. **Click away** or press **Ctrl/Cmd+Enter** to apply the edit to the note; **Esc** cancels. The cell has its own undo while editing, and the applied edit can be undone in the note. Keep one heading bullet and indent the bullets below it. For structural changes such as adding or removing columns, use Source mode.
 
 In both Reading view and Live Preview, use the chevron next to a column heading to collapse or expand its nested bullets. Folding does not change the Markdown file.
 
@@ -51,9 +51,19 @@ Download `main.js`, `manifest.json`, and `styles.css` from a GitHub release. `ma
 Run the grouping tests with Node.js:
 
 ```sh
-npm ci
-npm run build
-npm test
+pnpm install --frozen-lockfile
+pnpm build
+pnpm test
 ```
 
 The tests do not substitute for testing in Obsidian, especially editor rendering, accessibility, mobile behavior, and compatibility with other plugins.
+
+Use Node.js 24 and the pnpm version pinned in `package.json`. Vite+ packages the plugin as `main.js`; `pnpm dev` rebuilds on file changes.
+
+- `src/main.cjs` registers the plugin and its view extensions.
+- `src/groups.cjs` parses list groups and maps cell drafts back to the note.
+- `src/reading-view.cjs` lays out rendered lists.
+- `src/live-preview.cjs` manages widgets and document ranges; `src/cell-editor.cjs` handles in-cell editing.
+- `src/folding.cjs` provides the shared collapse control.
+
+Obsidian supplies CodeMirror state and view at runtime. Local tests use one copy of each, pinned to the Obsidian development dependency’s declared versions.

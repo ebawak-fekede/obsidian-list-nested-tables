@@ -1,28 +1,31 @@
 {
 	"name": "obsidian-list-nested-tables",
-	"version": "0.1.4",
+	"version": "0.1.5",
 	"description": "Experimental responsive columns for nested Obsidian bullet lists",
 	"main": "main.js",
 	"type": "module",
+	"packageManager": "pnpm@12.8.1",
+	"engines": {
+		"node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+	},
 	"scripts": {
-		"dev": "node esbuild.config.mjs",
-		"build": "node esbuild.config.mjs production",
+		"dev": "vp pack --watch",
+		"build": "vp pack",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
-		"lint": "eslint .",
+		"lint": "vp lint src test vite.config.mjs",
 		"test": "node --test test/*.test.cjs"
 	},
 	"keywords": [],
 	"license": "0BSD",
 	"devDependencies": {
-		"@eslint/js": "^9.39.4",
+		"@codemirror/commands": "6.9.0",
+		"@codemirror/lang-markdown": "^6.5.3",
+		"@codemirror/language": "^6.13.1",
+		"@codemirror/state": "6.7.6",
+		"@codemirror/view": "6.43.13",
 		"@types/node": "^22.15.17",
-		"esbuild": "0.25.5",
-		"eslint": "^9.39.4",
-		"eslint-plugin-obsidianmd": "^0.4.0",
-		"globals": "^17.6.0",
-		"jiti": "^2.6.1",
-		"obsidian": "latest",
+		"obsidian": "1.16.0",
 		"typescript": "^5.8.3",
-		"typescript-eslint": "^8.59.1"
+		"vite-plus": "1.9.0"
 	}
 }

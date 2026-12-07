@@ -6,11 +6,12 @@ const { createRequire } = require("node:module");
 const { test } = require("node:test");
 const vm = require("node:vm");
 const { EditorState, StateField } = require("@codemirror/state");
+const { history, undo } = require("@codemirror/commands");
+const { findGroups } = require("../src/groups.cjs");
+const { cellChange, editSelection } = require("../src/cell-editor.cjs");
 
-test("editing a cell keeps one grid at the same anchor and reveals only its source", () => {
+test("Live Preview uses only one grid and source navigation does not duplicate it", () => {
   const livePreview = StateField.define({ create: () => true, update: value => value });
-  const entry = require.resolve("../src/columns.cjs");
-  const localRequire = createRequire(entry);
   const shim = {
     Plugin: class {
       app = { workspace: { getActiveFile: () => null } };
@@ -19,16 +20,25 @@ test("editing a cell keeps one grid at the same anchor and reveals only its sour
     },
     editorLivePreviewField: livePreview
   };
-  const sandbox = {
-    require: name => name === "obsidian" ? shim : localRequire(name),
-    module: { exports: {} }
-  };
-  vm.runInNewContext(fs.readFileSync(entry, "utf8"), sandbox);
-  const plugin = new sandbox.module.exports();
+  function loadPluginModule(entry) {
+    const localRequire = createRequire(entry);
+    const module = { exports: {} };
+    vm.runInNewContext(fs.readFileSync(entry, "utf8"), {
+      module,
+      require(name) {
+        if (name === "obsidian") return shim;
+        if (name === "./live-preview.cjs") return loadPluginModule(localRequire.resolve(name));
+        return localRequire(name);
+      }
+    });
+    return module.exports;
+  }
+  const Plugin = loadPluginModule(require.resolve("../src/main.cjs"));
+  const plugin = new Plugin();
   plugin.onload();
   const doc = "- {3,col} Red\n- Blue\n  - Shade\n- Green\n- After";
   let state = EditorState.create({
-    doc, selection: { anchor: doc.length }, extensions: [livePreview, plugin.extension]
+    doc, selection: { anchor: doc.length }, extensions: [livePreview, plugin.extension, history()]
   });
   const field = plugin.extension[1];
   function ranges() {
@@ -43,16 +53,24 @@ test("editing a cell keeps one grid at the same anchor and reveals only its sour
   assert.equal(initial[0].from, 0);
   assert.equal(initial[0].to, 0);
   assert.equal(initial[0].widget.cells.length, 3);
-  const anchor = doc.indexOf("Shade");
-  state = state.update({ selection: { anchor } }).state;
-  const editing = ranges();
-  assert.equal(editing.length, 3);
-  assert.deepEqual(Array.from(editing[0].widget.cells, cell => cell.editing), [false, true, false]);
-  assert.equal(editing[0].from, initial[0].from);
-  assert.ok(editing.slice(1).every(range => anchor < range.from || anchor > range.to));
-  state = state.update({ changes: { from: anchor, insert: "Light " } }).state;
+  const [, source] = findGroups(state.doc)[0].cells;
+  const { change } = cellChange(state.doc, source, source.original, "- Blue\n  - Light shade");
+  state = state.update({ changes: change }).state;
   const typed = ranges();
   assert.equal(typed[0].from, 0);
   assert.equal(typed[0].widget.cells.length, 3);
-  assert.match(typed[0].widget.cells[1].text, /Light Shade/);
+  assert.match(typed[0].widget.cells[1].text, /Light shade/);
+  assert.equal(undo({ state, dispatch: tr => { state = tr.state; } }), true);
+  assert.equal(state.doc.toString(), doc);
+  state = state.update({ selection: { anchor: doc.indexOf("Shade") } }).state;
+  assert.deepEqual(ranges(), []);
+});
+
+test("nested bullet click targets its line and a stale draft cannot overwrite edits", () => {
+  const doc = EditorState.create({ doc: "- {2,col} Alpha\n  - Detail\n- Beta" }).doc;
+  const [source] = findGroups(doc)[0].cells;
+  assert.equal(editSelection(source.text, 0), "- Alpha".length);
+  assert.equal(editSelection(source.text, 1), source.text.length);
+  assert.ok(cellChange(doc, source, "old value", "- Edited").error);
+  assert.ok(cellChange(doc, source, source.original, "- Edited\n- Other").error);
 });

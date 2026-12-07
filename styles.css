@@ -61,9 +61,43 @@
   outline-offset: 2px;
 }
 
-.ncl-cell-active {
-  outline: 1px solid var(--background-modifier-border);
-  outline-offset: 2px;
+.ncl-cell-preview[hidden] {
+  display: none !important;
+}
+
+.ncl-inline-editor .cm-editor,
+.ncl-inline-editor .cm-editor.cm-focused {
+  min-inline-size: 0;
+  outline: none;
+  background: transparent;
+}
+
+.ncl-inline-editor .cm-scroller {
+  overflow: visible;
+  font: inherit;
+}
+
+.ncl-inline-editor .cm-content {
+  min-inline-size: 0;
+  padding: 0;
+  font: inherit;
+}
+
+.ncl-inline-editor .cm-line {
+  padding-inline: 0;
+}
+
+.ncl-edit-bullet {
+  position: relative;
+  color: transparent;
+}
+
+.ncl-edit-bullet::before {
+  content: "•";
+  position: absolute;
+  inset-inline-start: 0;
+  color: var(--list-marker-color, var(--text-muted));
+  pointer-events: none;
 }
 
 .ncl-grid .ncl-fold {
