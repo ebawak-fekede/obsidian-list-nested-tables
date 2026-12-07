@@ -20,6 +20,13 @@ li.ncl-container {
 .ncl-editor-grid {
   box-sizing: border-box;
   cursor: text;
+  /* CodeMirror themes can override a block widget's display property. */
+  display: grid !important;
+  padding-left: calc(var(--ncl-indent-level, 0) * var(--list-indent, 2em));
+}
+
+.ncl-editor-grid > .ncl-cell > ul {
+  margin-block: 0 !important;
 }
 
 @media (max-width: 700px) {

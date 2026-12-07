@@ -104,7 +104,7 @@ class ColumnWidget extends WidgetType {
   toDOM(view) {
     const grid = document.createElement("div");
     grid.className = "ncl-grid ncl-editor-grid markdown-rendered";
-    grid.style.paddingLeft = `${this.group.depth * 0.25}em`;
+    grid.style.setProperty("--ncl-indent-level", String(this.group.depth / 4));
     grid.tabIndex = 0;
     grid.setAttribute("aria-label", "Column list. Activate to edit.");
     for (const text of this.group.cells) {

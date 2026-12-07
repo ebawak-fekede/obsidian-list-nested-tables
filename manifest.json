@@ -1,7 +1,7 @@
 {
   "id": "nested-column-lists",
   "name": "Nested Column Lists",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.5.0",
   "description": "Arrange consecutive {col} list items in responsive columns.",
   "author": "Local vault plugin",
