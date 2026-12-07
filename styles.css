@@ -17,6 +17,12 @@ li.ncl-container {
   list-style: none;
 }
 
+/* The wrapper is already at the siblings' indentation level. */
+li.ncl-container > .ncl-grid > .ncl-cell > ul {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+}
+
 .ncl-editor-grid {
   box-sizing: border-box;
   cursor: text;
