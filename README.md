@@ -1,31 +1,32 @@
 # List Nested Tables
 
-An experimental Obsidian plugin that displays consecutive `{col}` list items as a responsive two-column grid. The source stays an ordinary Markdown list: the markers are not task checkboxes.
+An experimental Obsidian plugin that displays sibling list items as a responsive grid. The source stays an ordinary Markdown list: the markers are not task checkboxes.
 
 ```markdown
 - Sample garden
 	- Which plants should go in the beds?
-		- {col} Herbs
+		- {3,col} Herbs
 			- Plant basil in a sunny spot
-		- {col} Flowers
+		- Flowers
 			- Leave room for the marigolds
+		- Vegetables
+			- Start peas along the trellis
 	- Where should the tools go?
 ```
 
-Groups must contain at least two consecutive marked siblings at the same indentation level. Their nested bullets stay with their parent. The result is a compact, two-column layout with a subtle divider. It stacks into one column on mobile and in narrow panes.
+`{3,col}` takes three items total: the marked bullet and the next two consecutive siblings at the same indentation. Nested bullets stay with their parent and do not count. The layout fits as many of those columns as the pane allows, wrapping the rest; mobile uses one column. Consecutive legacy `{col}` markers still work. A counted group that runs out of siblings or hits another counted marker is left as a plain list.
 
 ## Status
 
 **Experimental:** the grouping logic has automated tests, but the plugin has not yet been verified in a running Obsidian instance. Test on copies of notes before relying on it. Appearance and behavior may vary with Obsidian versions, themes, plugins, and mobile devices.
 
-In Live Preview, click a cell (or focus it and press **Enter**) to edit its Markdown without leaving the grid. Enter the group's title on the first line and its bullets below. Click away or press **Ctrl/Cmd+Enter** to save; press **Esc** to cancel. Source mode remains plain Markdown. Reading view transforms the rendered list without changing the file.
+In Live Preview, click a cell (or focus it and press **Enter**) to reveal its source lines in Obsidian’s native editor. Other cells stay rendered, above or below the active lines rather than side by side with the caret. Move the caret outside the group to restore the whole grid. Obsidian handles editing, undo, and saves as usual. Source mode remains plain Markdown. Reading view transforms the rendered list without changing the file.
 
 Current limitations:
 
-- Blank lines between marked items or within their children end a Live Preview group; keep a group contiguous.
+- Blank lines between items or within their children end a Live Preview group; keep a group contiguous.
 - The marker must appear at the beginning of a bullet's text and must be followed by a space.
 - Code fences are ignored in the editor. Complex fenced blocks, multi-paragraph items, nested column groups, and interactions with other plugins are not yet comprehensively tested.
-- Grids are two columns on wider screens, with additional items flowing into subsequent rows.
 - Obsidian's editor can render and edit the source differently from reading view. Do not assume the two views behave identically without testing.
 
 ## Install with BRAT

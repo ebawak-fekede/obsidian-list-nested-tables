@@ -1,20 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
-
-const source = fs.readFileSync(path.join(__dirname, "../src/columns.cjs"), "utf8");
-const context = {
-  module: { exports: {} },
-  require(name) {
-    if (name === "obsidian") return { Plugin: class {} };
-    if (name === "@codemirror/view") return { WidgetType: class {} };
-    return {};
-  }
-};
-vm.runInNewContext(source + "\nthis.findGroups = findGroups; this.serializeCell = serializeCell;", context);
+const { findGroups, groupSize, parseMarker, previewRuns } = require("../src/groups.cjs");
 
 function documentFor(text) {
   let offset = 0;
@@ -39,28 +26,36 @@ const input = [
   "- {col} Still code",
   "```"
 ].join("\n");
-const groups = context.findGroups(documentFor(input));
+const groups = findGroups(documentFor(input));
 assert.equal(groups.length, 1);
 assert.equal(groups[0].depth, 8);
 assert.equal(groups[0].cells.length, 2);
-assert.match(groups[0].cells[0], /Benefit/);
-assert.match(groups[0].cells[1], /Risk/);
-assert.equal(context.findGroups(documentFor("- {col} Single")).length, 0);
-assert.equal(context.findGroups(documentFor("- {col} A\n- ordinary\n- {col} B")).length, 0);
-const emptyChildren = context.findGroups(documentFor([
+assert.match(groups[0].cells[0].text, /Benefit/);
+assert.match(groups[0].cells[1].text, /Risk/);
+assert.equal(findGroups(documentFor("- {col} Single")).length, 0);
+assert.equal(findGroups(documentFor("- {col} A\n- ordinary\n- {col} B")).length, 0);
+const countedInput = [
   "- Parent",
   "\t- Question",
-  "\t\t- {col} Herbs",
+  "\t\t- {3,col} Herbs",
   "\t\t\t- ",
-  "\t\t- {col} Flowers",
+  "\t\t- Flowers",
   "\t\t\t- ",
   "\t\t- Vegetables",
-  "\t\t\t- "
-].join("\n")));
-assert.equal(emptyChildren.length, 1);
-assert.deepEqual(Array.from(emptyChildren[0].cells), ["- Herbs\n\t- ", "- Flowers\n\t- "]);
-const cell = emptyChildren[0].sources[0];
-assert.equal(cell.original, "\t\t- {col} Herbs\n\t\t\t- ");
-assert.equal(context.serializeCell(cell, "Optimist\n- Benefit\n\t\t- Evidence"),
-  "\t\t- {col} Optimist\n\t\t\t- Benefit\n\t\t\t\t- Evidence");
+  "\t\t\t- ",
+  "\t\t- Watering schedule"
+].join("\n");
+const [counted] = findGroups(documentFor(countedInput));
+assert.deepEqual(counted.cells.map(cell => cell.text), ["- Herbs\n\t- ", "- Flowers\n\t- ", "- Vegetables\n\t- "]);
+const [left, middle, right] = counted.cells;
+assert.equal(countedInput.slice(left.editAt, left.to), "Herbs\n\t\t\t- ");
+assert.deepEqual(previewRuns(counted.cells, [{ from: middle.editAt, to: middle.editAt }]),
+  [[left], [right]]);
+assert.deepEqual(previewRuns(counted.cells, [{ from: middle.from, to: right.to }]), [[left]]);
+assert.deepEqual(previewRuns(counted.cells, [{ from: 0, to: 0 }]), [counted.cells]);
+assert.equal(findGroups(documentFor("- {3,col} A\n  - A child\n- B")).length, 0);
+assert.equal(findGroups(documentFor("- {2,col} A\n\n# Heading\n- B")).length, 0);
+assert.equal(findGroups(documentFor("- {2,col} A\n- {2,col} B\n- C")).length, 1);
+assert.equal(groupSize(["{4,col} A", "B", "C"].map(parseMarker), 0), 0);
+assert.equal(groupSize(["{2,col} A", "B", "C"].map(parseMarker), 0), 2);
 console.log("Grouping tests passed.");
