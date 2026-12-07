@@ -43,29 +43,99 @@ function findGroups(doc) {
     const first = MARKED_LINE.exec(lines[i].text);
     if (!first) { i++; continue; }
     const depth = columns(first[1]);
-    const start = i, cells = [];
+    const start = i, cells = [], sources = [];
     let j = i;
     while (j < lines.length) {
       const match = MARKED_LINE.exec(lines[j].text);
       if (!match || columns(match[1]) !== depth) break;
-      const cell = [removeIndent(lines[j].text, depth).replace(/^([-+*] +)\{col\}(?:\s+|$)/, "$1")];
+      const cellStart = j;
+      const firstLine = lines[cellStart];
+      const prefix = firstLine.text.match(/^[ \t]*[-+*] +\{col\}/)[0];
+      const bullet = prefix.slice(match[1].length).replace(/\{col\}$/, "");
+      const title = firstLine.text.slice(match[0].length);
+      const children = [];
       j++;
       while (j < lines.length) {
         const text = lines[j].text;
         if (!text.trim()) break;
         const leading = /^[ \t]*/.exec(text)[0];
         if (columns(leading) <= depth) break;
-        cell.push(removeIndent(text, depth));
+        children.push(removeIndent(text, depth));
         j++;
       }
-      cells.push(cell.join("\n"));
+      cells.push([bullet + title, ...children].join("\n"));
+      sources.push({
+        from: firstLine.from, to: lines[j - 1].to, prefix,
+        indent: match[1], draft: [title, ...children].join("\n"),
+        original: lines.slice(cellStart, j).map(line => line.text).join("\n")
+      });
     }
     if (cells.length >= 2) {
-      groups.push({ from: lines[start].from, to: lines[j - 1].to, depth, cells });
+      groups.push({ from: lines[start].from, to: lines[j - 1].to, depth, cells, sources });
     }
     i = Math.max(j, i + 1);
   }
   return groups;
+}
+
+function serializeCell(source, text) {
+  const [title, ...lines] = text.split("\n");
+  const children = lines.filter(line => line.trim()).map(line =>
+    source.indent + (columns(/^[ \t]*/.exec(line)[0]) >= 2 ? line : "\t" + line)
+  );
+  return [`${source.prefix} ${title.trimStart()}`, ...children].join("\n");
+}
+
+function editableCell(view, cell, source) {
+  cell.tabIndex = 0;
+  cell.setAttribute("aria-label", "Column cell. Press Enter to edit.");
+  const open = () => {
+    if (cell.classList.contains("ncl-editing")) return;
+    const { original } = source;
+    if (view.state.doc.sliceString(source.from, source.to) !== original) return;
+    cell.classList.add("ncl-editing");
+    const field = cell.createEl("textarea", { cls: "ncl-cell-input" });
+    field.value = source.draft;
+    field.setAttribute("aria-label", "Edit column Markdown. Control or Command plus Enter saves; Escape cancels.");
+    const resize = () => { field.rows = Math.max(2, field.value.split("\n").length); };
+    resize();
+    field.addEventListener("input", resize);
+    let closed = false;
+    const finish = (save, returnFocus = false) => {
+      if (closed) return;
+      closed = true;
+      const next = serializeCell(source, field.value);
+      const changed = save && field.value !== source.draft && next !== original;
+      field.remove();
+      cell.classList.remove("ncl-editing");
+      if (changed && view.state.doc.sliceString(source.from, source.to) === original) {
+        view.dispatch({ changes: { from: source.from, to: source.to, insert: next } });
+      }
+      if (returnFocus) {
+        if (cell.isConnected) cell.focus();
+        else view.focus();
+      }
+    };
+    field.addEventListener("blur", () => finish(true));
+    field.addEventListener("keydown", event => {
+      if (event.key === "Escape" || (event.key === "Enter" && (event.ctrlKey || event.metaKey))) {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(event.key !== "Escape", true);
+      }
+    });
+    field.focus();
+    field.setSelectionRange(0, 0);
+  };
+  cell.addEventListener("click", event => {
+    if (!event.target.closest("a, button, input, textarea")) open();
+  });
+  cell.addEventListener("keydown", event => {
+    if (event.target === cell && event.key === "Enter") {
+      event.preventDefault();
+      open();
+    }
+  });
 }
 
 function removeMarker(li) {
@@ -99,31 +169,22 @@ class ColumnWidget extends WidgetType {
     return this.group.from === other.group.from &&
       this.group.depth === other.group.depth &&
       this.path === other.path &&
-      JSON.stringify(this.group.cells) === JSON.stringify(other.group.cells);
+      JSON.stringify(this.group.sources) === JSON.stringify(other.group.sources);
   }
   toDOM(view) {
-    const grid = document.createElement("div");
-    grid.className = "ncl-grid ncl-editor-grid markdown-rendered";
-    grid.style.setProperty("--ncl-indent-level", String(this.group.depth / 4));
-    grid.tabIndex = 0;
-    grid.setAttribute("aria-label", "Column list. Activate to edit.");
-    for (const text of this.group.cells) {
+    const frame = document.createElement("div");
+    frame.className = "ncl-frame ncl-editor-frame";
+    frame.style.setProperty("--ncl-indent-level", String(this.group.depth / 4));
+    const grid = frame.createDiv({ cls: "ncl-grid markdown-rendered" });
+    for (const [index, text] of this.group.cells.entries()) {
       const cell = grid.createDiv({ cls: "ncl-cell" });
-      MarkdownRenderer.render(this.plugin.app, text, cell, this.path, this.plugin);
+      const preview = cell.createDiv({ cls: "ncl-cell-preview" });
+      MarkdownRenderer.render(this.plugin.app, text, preview, this.path, this.plugin);
+      editableCell(view, cell, this.group.sources[index]);
     }
-    const edit = () => {
-      view.dispatch({ selection: { anchor: this.group.from }, scrollIntoView: true });
-      view.focus();
-    };
-    grid.addEventListener("click", event => {
-      if (!event.target.closest("a, button, input")) edit();
-    });
-    grid.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); edit(); }
-    });
-    return grid;
+    return frame;
   }
-  ignoreEvent() { return false; }
+  ignoreEvent() { return true; }
 }
 
 module.exports = class NestedColumnLists extends Plugin {
@@ -141,14 +202,18 @@ module.exports = class NestedColumnLists extends Plugin {
           if (group.length < 2) continue;
           const container = document.createElement("li");
           container.className = "ncl-container";
-          const grid = container.createDiv({ cls: "ncl-grid" });
+          const frame = container.createDiv({ cls: "ncl-frame" });
+          // Keep the original list items as grid cells. One list per cell
+          // introduced an extra level of indentation and duplicate bullets.
+          const grid = document.createElement("ul");
+          grid.className = "ncl-grid ncl-group-list";
+          grid.classList.toggle("has-list-bullet", list.classList.contains("has-list-bullet"));
+          frame.appendChild(grid);
           group[0].before(container);
           for (const item of group) {
             removeMarker(item);
-            const cell = grid.createDiv({ cls: "ncl-cell" });
-            const ul = document.createElement("ul");
-            cell.appendChild(ul);
-            ul.appendChild(item);
+            item.classList.add("ncl-cell");
+            grid.appendChild(item);
           }
         }
       }

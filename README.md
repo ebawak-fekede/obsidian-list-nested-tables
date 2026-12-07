@@ -12,13 +12,13 @@ An experimental Obsidian plugin that displays consecutive `{col}` list items as 
 	- Where should the tools go?
 ```
 
-Groups must contain at least two consecutive marked siblings at the same indentation level. Their nested bullets stay with their parent. The grid falls back to one column on screens 700px wide or narrower.
+Groups must contain at least two consecutive marked siblings at the same indentation level. Their nested bullets stay with their parent. The result is a compact, two-column layout with a subtle divider. It stacks into one column on mobile and in narrow panes.
 
 ## Status
 
 **Experimental:** the grouping logic has automated tests, but the plugin has not yet been verified in a running Obsidian instance. Test on copies of notes before relying on it. Appearance and behavior may vary with Obsidian versions, themes, plugins, and mobile devices.
 
-In Live Preview, the plugin replaces a group with a rendered widget when the cursor is outside it. Activate the widget to return to the underlying Markdown for editing. Source mode remains plain Markdown. Reading view transforms the rendered list without changing the file.
+In Live Preview, click a cell (or focus it and press **Enter**) to edit its Markdown without leaving the grid. Enter the group's title on the first line and its bullets below. Click away or press **Ctrl/Cmd+Enter** to save; press **Esc** to cancel. Source mode remains plain Markdown. Reading view transforms the rendered list without changing the file.
 
 Current limitations:
 
