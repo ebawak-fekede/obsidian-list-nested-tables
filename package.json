@@ -16,7 +16,7 @@
 		"test": "node --test test/*.test.cjs"
 	},
 	"keywords": [],
-	"license": "0BSD",
+	"license": "MIT",
 	"devDependencies": {
 		"@codemirror/commands": "6.9.0",
 		"@codemirror/lang-markdown": "^6.5.3",
