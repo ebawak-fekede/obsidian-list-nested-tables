@@ -1,8 +1,29 @@
-/*
+.ncl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5em 1.5em;
+  width: 100%;
+}
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+.ncl-grid > .ncl-cell {
+  min-width: 0;
+}
 
-If your plugin does not need CSS, delete this file.
+.ncl-grid > .ncl-cell > ul {
+  margin-block: 0;
+}
 
-*/
+li.ncl-container {
+  list-style: none;
+}
+
+.ncl-editor-grid {
+  box-sizing: border-box;
+  cursor: text;
+}
+
+@media (max-width: 700px) {
+  .ncl-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
